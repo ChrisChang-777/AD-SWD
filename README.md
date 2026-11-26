@@ -8,7 +8,7 @@ A PyTorch-based framework for differentiable, extensible skeletonized wave-equat
 
 ## Paper
 
-**Title:** An Extensible Skeletonized Wave-Equation Dispersion Inversion Framework with Automatic Differentiation for Urban Traffic Noise Imaging (IEEE TGRS, in preparation)
+**Title:** An Extensible Skeletonized Wave-Equation Dispersion Inversion Framework with Automatic Differentiation for Urban Traffic Noise Imaging (in preparation)
 
 **Authors:** Weishuai Chang, Guangzhou Shao, and Keyu Huo
 
