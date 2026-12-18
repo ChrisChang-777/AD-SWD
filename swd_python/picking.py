@@ -1,41 +1,7 @@
 """
 频散曲线拾取模块
 
-实现四种频散曲线拾取方法：
-1. SoftMax拾取（可微分）：原始SWD方法中的频散曲线拾取
-2. Lp-Power归一化拾取（可微分）：基于Lp范数归一化的频散曲线拾取
-3. 高斯矩估计拾取（可微分）：基于局部窗口能量加权平均的频散曲线拾取
-4. FDC拾取（不可微分）：用于观测数据频散曲线的拾取
 
-对应MATLAB函数:
-- LHDispPick.m: 频散曲线拾取入口
-- pickFDC1.m:   FDC方法拾取频散曲线
-- ADWDgrad_1.m: SoftMax梯度计算（手动求导版本）
-- pickFDC_LpNorm.m: Lp-Power归一化拾取
-- pickFDC_Gaussian.m: 高斯矩估计拾取
-
-三种可微方法的数学公式：
-
-SoftMax方法:
-    ml_N = softmax(ml^(1/40) * SoftArgNorm)
-    cr_pre = sum(space_M * ml_N) + vmin
-
-Lp-Power方法:
-    ml_stretched = ml_norm / (c - (c-1) * ml_norm)
-    weights = ml_stretched^p / sum(ml_stretched^p, dim=0)
-    cr_pre = sum(v * weights, dim=0)
-
-高斯矩估计方法:
-    在峰值附近局部窗口内: cr_pre = sum(v * E) / sum(E)
-
-其中:
-    ml:     频散谱 (np_vel, npair)
-    v:      相速度向量 (np_vel,)
-    p:      Lp-Power的幂次参数（越大越接近argmax）
-    cr_pre: 预测频散曲线（相速度值）
-
-注意：MATLAB中idx为1-based索引，cr_pre = idx + vmin。
-Python中fdc_pick也返回1-based索引，与MATLAB一致。
 """
 
 import torch
@@ -45,12 +11,7 @@ from scipy.signal import find_peaks
 
 def softmax_dispersion_pick(ml, vmin, SoftArgNorm=1e4, space_M=None):
     """
-    基于SoftMax的频散曲线拾取（可微分）
-
-    对应MATLAB ADWDgrad_1.m中的SoftMax拾取逻辑。
-    使用SoftMax函数将频散谱转换为概率分布，
-    然后计算期望相速度作为拾取结果。
-
+    SoftMax
     参数:
         ml:          频散谱, torch.Tensor (np_vel, npair)
         vmin:        最小相速度偏移量（频散谱第一行对应的速度值）
@@ -85,43 +46,7 @@ def softmax_dispersion_pick(ml, vmin, SoftArgNorm=1e4, space_M=None):
 
 def lppower_dispersion_pick(ml, vmin, p=20, vel=None, contrast_c=5.0):
     """
-    基于Lp-Power归一化的频散曲线拾取（可微分）
-
-    对应MATLAB pickFDC_LpNorm.m。
-
-    核心公式:
-        1. 逐频率归一化: ml_norm(j) = ml(j) / max(ml(:,j))
-        2. 有理对比度拉伸: ml_stretched = ml_norm / (c - (c-1) * ml_norm)
-        3. Lp-Power权重: weights(j) = ml_stretched(j)^p / sum(ml_stretched(:,j)^p)
-        4. 加权求和: cr_pre = sum(v * weights)
-
-    原理：
-    - 逐频率归一化确保每个频率分量的数值范围一致，避免不同频率间
-      能量差异导致某些频率的权重过大或过小
-    - 有理对比度拉伸：低频区宽峰归一化后肩部值接近1（如0.95、0.98），
-      x^p对接近1的值抑制力极弱。有理函数 f(x)=x/(c-(c-1)x) 将肩部值
-      大幅拉低（0.98→0.91, 0.95→0.79），使后续幂次能有效抑制肩部权重，
-      峰值保持为1不受影响。c越大拉伸越强，c=1时无拉伸。
-      相比幂次拉伸 1-(1-x)^α，有理拉伸的导数处处有界（f'(1)=c），
-      不会在峰值处梯度发散，L-BFGS的Hessian近似更准确
-    - 取p次幂使高能量区域权重更集中，p越大越接近argmax
-    - 整个流程完全可微：归一化、有理函数、幂运算、求和均为可微操作
-
-    与SoftMax方法的区别：
-    - SoftMax: ml^(1/40) → softmax(· * SoftArgNorm)，1/40压缩+温度缩放
-    - Lp-Power: 有理拉伸 → (·)^p → 归一化，幂次p直接控制锐度
-
-    参数:
-        ml:          频散谱, torch.Tensor (np_vel, npair)
-        vmin:        最小相速度值（频散谱第一行对应的速度）
-        p:           幂次参数（越大越接近argmax，建议范围5~50）
-        vel:         相速度向量, torch.Tensor (np_vel,)
-                     默认为 linspace(vmin, vmax, np_vel)
-        contrast_c:  有理对比度拉伸参数（c>1，c越大拉伸越强，c=1无拉伸，默认5）
-
-    返回:
-        cr_pre:  拾取的频散曲线（相速度值）, torch.Tensor (npair,)
-        weights: Lp-Power权重, torch.Tensor (np_vel, npair)
+    基于Lp-Power归一化的频散曲线拾取
     """
     np_vel, npair = ml.shape
 
@@ -164,28 +89,6 @@ def lppower_dispersion_pick(ml, vmin, p=20, vel=None, contrast_c=5.0):
 def gaussian_dispersion_pick(ml, vmin, half_window=10, vel=None):
     """
     基于高斯矩估计的频散曲线拾取（可微分）
-
-    对应MATLAB pickFDC_Gaussian.m。
-
-    核心公式:
-        在峰值附近局部窗口内:
-        cr_pre(ω) = sum(v * E) / sum(E)
-
-    原理：先找到每个频率的峰值位置，然后在峰值附近取一个局部窗口，
-    在窗口内做能量加权平均（一阶矩估计）。相比Lp-Power，
-    它只在局部窗口内计算，对远离峰值的噪声更不敏感。
-
-    注意：此实现使用soft argmax确定峰值位置，保持可微分性。
-
-    参数:
-        ml:           频散谱, torch.Tensor (np_vel, npair)
-        vmin:         最小相速度值
-        half_window:  局部窗口半宽（速度点数）
-        vel:          相速度向量, torch.Tensor (np_vel,)
-
-    返回:
-        cr_pre:  拾取的频散曲线（相速度值）, torch.Tensor (npair,)
-        weights: 局部窗口内的归一化权重, torch.Tensor (np_vel, npair)
     """
     np_vel, npair = ml.shape
 
