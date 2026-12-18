@@ -2,24 +2,8 @@
 SWD反演主模块
 
 实现骨架化波动方程频散谱反演（SWD）的核心逻辑。
-使用PyTorch自动微分替代MATLAB中的手动求导（ADWDgrad_1 + e2drtm_eigen）。
+使用PyTorch自动微分替代手动求导
 
-核心创新：
-原始MATLAB代码需要手动实现：
-1. ADWDgrad_1.m: 计算SoftMax梯度并生成伴随源
-2. e2drtm_eigen.m: 逆时偏移计算速度模型梯度
-3. 梯度组合: dk_vs = -4*vs*g_cl + 2*vs*g_cm
-
-Python版本利用PyTorch自动微分，只需：
-1. 定义可微分的前向传播链：vs → 正演 → 频散谱 → SoftMax拾取 → 目标函数
-2. 调用loss.backward()自动获取梯度
-3. 无需手动实现RTM和梯度链
-
-支持两种优化模式：
-- 线搜索模式（line_search）：与MATLAB一致的三点二次插值线搜索
-- 优化器模式（adam/lbfgs）：使用PyTorch内置优化器
-
-对应MATLAB主程序: SWD.m / SWD_single.m
 """
 
 import torch
