@@ -4,7 +4,7 @@
 
 A PyTorch-based framework for differentiable, extensible skeletonized wave-equation dispersion inversion (SWD) of ambient-noise surface waves.
 
-> **Status:** The accompanying paper is in preparation. The full implementation, examples, and documentation will be released in this repository after the paper is accepted. This repository currently contains only this README.
+
 
 ## Paper
 
